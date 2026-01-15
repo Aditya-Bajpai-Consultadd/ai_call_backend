@@ -1,6 +1,8 @@
 const { TranscriptionService } = require("./transcriptionService");
 const { TranslationService } = require("./translationService");
-const { BedrockScamDetectionService } = require("./bedrockScamDetectionService");
+const {
+  BedrockScamDetectionService,
+} = require("./bedrockscamdetectionservice");
 
 /**
  * Simplified Pipeline: Transcription → Translation → Bedrock Fraud Analysis
@@ -16,7 +18,7 @@ class TranscribeTranslatePipeline {
     this.isActive = false;
     this.pipelineCallback = null;
     this.detectedLanguage = null;
-    
+
     // Pipeline statistics
     this.stats = {
       transcriptionsReceived: 0,
@@ -36,17 +38,24 @@ class TranscribeTranslatePipeline {
       this.pipelineCallback = onPipelineOutput;
       this.stats.startTime = new Date().toISOString();
 
-      console.log(`\n${'='.repeat(80)}`);
-      console.log(`🚀 [PIPELINE] Starting Transcribe → Translate → Bedrock Pipeline`);
-      console.log(`${'='.repeat(80)}`);
+      console.log(`\n${"=".repeat(80)}`);
+      console.log(
+        `🚀 [PIPELINE] Starting Transcribe → Translate → Bedrock Pipeline`
+      );
+      console.log(`${"=".repeat(80)}`);
       console.log(`   User ID: ${this.userId}`);
       console.log(`   Room ID: ${this.roomId}`);
       console.log(`   Fraud Detection: ENABLED (All participants)`);
-      console.log(`${'='.repeat(80)}\n`);
+      console.log(`${"=".repeat(80)}\n`);
 
       // Initialize Bedrock Service
-      console.log(`📍 [PIPELINE STEP 1/3] Initializing Bedrock Fraud Detection...`);
-      this.bedrockService = new BedrockScamDetectionService(this.roomId, this.userId);
+      console.log(
+        `📍 [PIPELINE STEP 1/3] Initializing Bedrock Fraud Detection...`
+      );
+      this.bedrockService = new BedrockScamDetectionService(
+        this.roomId,
+        this.userId
+      );
       const bedrockStarted = await this.bedrockService.start();
 
       if (!bedrockStarted) {
@@ -55,7 +64,10 @@ class TranscribeTranslatePipeline {
 
       // Initialize Translation Service
       console.log(`📍 [PIPELINE STEP 2/3] Initializing Translation Service...`);
-      this.translationService = new TranslationService(this.roomId, this.userId);
+      this.translationService = new TranslationService(
+        this.roomId,
+        this.userId
+      );
       const translationStarted = await this.translationService.start(
         this.handleTranslationOutput.bind(this),
         {
@@ -69,19 +81,26 @@ class TranscribeTranslatePipeline {
       }
 
       // Initialize Transcription Service
-      console.log(`📍 [PIPELINE STEP 3/3] Initializing Transcription Service...`);
-      this.transcriptionService = new TranscriptionService(this.roomId, this.userId);
-      await this.transcriptionService.start(this.handleTranscriptionOutput.bind(this));
+      console.log(
+        `📍 [PIPELINE STEP 3/3] Initializing Transcription Service...`
+      );
+      this.transcriptionService = new TranscriptionService(
+        this.roomId,
+        this.userId
+      );
+      await this.transcriptionService.start(
+        this.handleTranscriptionOutput.bind(this)
+      );
 
       this.isActive = true;
 
-      console.log(`\n${'='.repeat(80)}`);
+      console.log(`\n${"=".repeat(80)}`);
       console.log(`✅ [PIPELINE] Successfully Started!`);
-      console.log(`${'='.repeat(80)}`);
+      console.log(`${"=".repeat(80)}`);
       console.log(`   🎤 Transcription: ACTIVE`);
       console.log(`   🌐 Translation: ACTIVE`);
       console.log(`   🧠 Bedrock Fraud Detection: ACTIVE`);
-      console.log(`${'='.repeat(80)}\n`);
+      console.log(`${"=".repeat(80)}\n`);
 
       return true;
     } catch (error) {
@@ -99,17 +118,21 @@ class TranscribeTranslatePipeline {
       this.stats.transcriptionsReceived++;
       this.stats.lastActivityTime = new Date().toISOString();
 
-      console.log(`\n🎤 [STAGE 1: TRANSCRIPTION] #${this.stats.transcriptionsReceived}`);
+      console.log(
+        `\n🎤 [STAGE 1: TRANSCRIPTION] #${this.stats.transcriptionsReceived}`
+      );
       console.log(`   User: ${this.userId}`);
       console.log(`   Text: "${transcript}"`);
 
       if (this.translationService && this.translationService.isActive) {
-        await this.translationService.translateText(transcript, this.detectedLanguage);
+        await this.translationService.translateText(
+          transcript,
+          this.detectedLanguage
+        );
       } else {
         console.error(`❌ Translation service not active`);
         this.stats.errors++;
       }
-
     } catch (error) {
       console.error(`\n❌ [STAGE 1] Error:`, error.message);
       this.stats.errors++;
@@ -124,7 +147,9 @@ class TranscribeTranslatePipeline {
       this.stats.translationsCompleted++;
       this.stats.lastActivityTime = new Date().toISOString();
 
-      console.log(`\n🌐 [STAGE 2: TRANSLATION] #${this.stats.translationsCompleted}`);
+      console.log(
+        `\n🌐 [STAGE 2: TRANSLATION] #${this.stats.translationsCompleted}`
+      );
       console.log(`   User: ${this.userId}`);
       console.log(`   Original: "${translationResult.originalText}"`);
       console.log(`   Translated: "${translationResult.translatedText}"`);
@@ -154,7 +179,6 @@ class TranscribeTranslatePipeline {
         console.error(`❌ Bedrock service not active`);
         this.emitPipelineOutput(translationResult, null);
       }
-
     } catch (error) {
       console.error(`\n❌ [STAGE 2] Error:`, error.message);
       this.stats.errors++;
@@ -169,13 +193,14 @@ class TranscribeTranslatePipeline {
       this.stats.analysesCompleted++;
       this.stats.lastActivityTime = new Date().toISOString();
 
-      console.log(`\n🧠 [STAGE 3: FRAUD ANALYSIS] #${this.stats.analysesCompleted}`);
+      console.log(
+        `\n🧠 [STAGE 3: FRAUD ANALYSIS] #${this.stats.analysesCompleted}`
+      );
       console.log(`   User: ${this.userId}`);
       console.log(`   Fraud Score: ${analysisResult.fraudScore}%`);
       console.log(`   Risk Level: ${analysisResult.riskLevel}`);
 
       this.emitPipelineOutput(translationResult, analysisResult);
-
     } catch (error) {
       console.error(`\n❌ [STAGE 3] Error:`, error.message);
       this.stats.errors++;
@@ -200,14 +225,16 @@ class TranscribeTranslatePipeline {
           text: translationResult.translatedText,
           language: translationResult.targetLanguage,
         },
-        fraudAnalysis: analysisResult ? {
-          summary: analysisResult.summary,
-          fraudScore: analysisResult.fraudScore,
-          riskLevel: analysisResult.riskLevel,
-          redFlags: analysisResult.redFlags,
-          reasoning: analysisResult.reasoning,
-          matchedPatterns: analysisResult.matchedPatterns,
-        } : null,
+        fraudAnalysis: analysisResult
+          ? {
+              summary: analysisResult.summary,
+              fraudScore: analysisResult.fraudScore,
+              riskLevel: analysisResult.riskLevel,
+              redFlags: analysisResult.redFlags,
+              reasoning: analysisResult.reasoning,
+              matchedPatterns: analysisResult.matchedPatterns,
+            }
+          : null,
         timestamp: translationResult.timestamp,
       };
 
@@ -235,7 +262,7 @@ class TranscribeTranslatePipeline {
    * Get pipeline statistics
    */
   getStats() {
-    const uptime = this.stats.startTime 
+    const uptime = this.stats.startTime
       ? Date.now() - new Date(this.stats.startTime).getTime()
       : 0;
 
@@ -280,7 +307,6 @@ class TranscribeTranslatePipeline {
       this.pipelineCallback = null;
 
       console.log(`\n✅ [PIPELINE] Stopped\n`);
-
     } catch (error) {
       console.error(`\n❌ [PIPELINE] Error stopping:`, error.message);
     }
