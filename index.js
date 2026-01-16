@@ -18,6 +18,7 @@ const io = new Server(server, {
 });
 
 const roomManager = new RoomManager();
+// Changed: Map of userId -> pipeline (one pipeline per user)
 const pipelines = new Map();
 
 // Health check
@@ -35,7 +36,6 @@ io.on("connection", (socket) => {
 
   socket.on("join-room", async ({roomId}) => {
     try {
-      console.log(roomId)
       console.log(`\n🔑 [JOIN-ROOM] User ${socket.id} joining room: ${roomId}`);
       
       if (!roomId || typeof roomId !== "string") {
@@ -43,25 +43,34 @@ io.on("connection", (socket) => {
         return;
       }
 
-      // Join the room
+      // Join the socket.io room
       await socket.join(roomId);
+      
+      // Add user to room manager
       roomManager.addUser(roomId, socket.id);
 
+      // Notify about existing users
       const existingUsers = roomManager.getUsers(roomId).filter((id) => id !== socket.id);
       socket.emit("existing-users", existingUsers);
       socket.to(roomId).emit("user-joined", socket.id);
       
       console.log(`✅ [JOIN-ROOM] User ${socket.id} joined room: ${roomId}`);
-      console.log(`   Total users: ${roomManager.getUserCount(roomId)}`);
+      console.log(`   Total users in room: ${roomManager.getUserCount(roomId)}`);
 
-      // Initialize Pipeline
-      console.log(`\n🔧 [SETUP] Initializing pipeline for ${socket.id}...`);
+      // Check if user already has a pipeline (shouldn't happen, but safe check)
+      if (pipelines.has(socket.id)) {
+        console.log(`⚠️  [SETUP] User ${socket.id} already has a pipeline`);
+        return;
+      }
+
+      // Initialize NEW Pipeline for THIS user
+      console.log(`\n🔧 [SETUP] Initializing pipeline for User ${socket.id}...`);
       
       const pipeline = new TranscribeTranslatePipeline(roomId, socket.id);
       
       await pipeline.start(
         (pipelineOutput) => {
-          // Emit transcript to everyone
+          // Emit transcript to everyone in the room
           io.to(roomId).emit("transcript", {
             text: pipelineOutput.transcription.text,
             language: pipelineOutput.transcription.language,
@@ -69,7 +78,7 @@ io.on("connection", (socket) => {
             timestamp: pipelineOutput.timestamp,
           });
 
-          // Emit translation to everyone
+          // Emit translation to everyone in the room
           io.to(roomId).emit("translation", {
             originalText: pipelineOutput.transcription.text,
             translatedText: pipelineOutput.translation.text,
@@ -96,6 +105,9 @@ io.on("connection", (socket) => {
               redFlags: pipelineOutput.fraudAnalysis.redFlags,
               reasoning: pipelineOutput.fraudAnalysis.reasoning,
               matchedPatterns: pipelineOutput.fraudAnalysis.matchedPatterns,
+              kbEnhanced: pipelineOutput.fraudAnalysis.kbEnhanced,
+              kbMatches: pipelineOutput.fraudAnalysis.kbMatches,
+              confidence: pipelineOutput.fraudAnalysis.confidence,
               timestamp: pipelineOutput.timestamp,
             });
 
@@ -116,8 +128,10 @@ io.on("connection", (socket) => {
         }
       );
 
+      // Store pipeline with userId as key
       pipelines.set(socket.id, pipeline);
-      console.log(`✅ [SETUP] Pipeline initialized for ${socket.id}\n`);
+      console.log(`✅ [SETUP] Pipeline initialized for User ${socket.id}`);
+      console.log(`   Total active pipelines: ${pipelines.size}\n`);
 
     } catch (error) {
       console.error(`\n❌ [JOIN-ROOM] Error:`, error.message);
@@ -125,23 +139,30 @@ io.on("connection", (socket) => {
     }
   });
 
+  // Handle audio stream - CRITICAL: Each user's audio goes to THEIR pipeline only
   socket.on("audio-stream", async ({ audio, roomId }) => {
     try {
       if (!audio || !roomId) {
         return;
       }
 
+      // Get THIS user's pipeline
       const pipeline = pipelines.get(socket.id);
-      if (pipeline) {
-        const audioBuffer = Buffer.from(audio);
-        await pipeline.sendAudio(audioBuffer);
+      if (!pipeline) {
+        console.error(`❌ [AUDIO] No pipeline found for user ${socket.id}`);
+        return;
       }
+
+      // Send audio to THIS user's pipeline only
+      const audioBuffer = Buffer.from(audio);
+      await pipeline.sendAudio(audioBuffer);
+
     } catch (error) {
-      console.error(`\n❌ [AUDIO-STREAM] Error:`, error.message);
+      console.error(`\n❌ [AUDIO-STREAM] Error for user ${socket.id}:`, error.message);
     }
   });
 
-  // Get stats
+  // Get stats for this user's pipeline
   socket.on("get-stats", () => {
     try {
       const pipeline = pipelines.get(socket.id);
@@ -153,6 +174,28 @@ io.on("connection", (socket) => {
       }
     } catch (error) {
       console.error(`\n❌ [GET-STATS] Error:`, error.message);
+    }
+  });
+
+  // Get room stats (all users)
+  socket.on("get-room-stats", ({ roomId }) => {
+    try {
+      const users = roomManager.getUsers(roomId);
+      const roomStats = {
+        roomId: roomId,
+        userCount: users.length,
+        users: users.map(userId => {
+          const pipeline = pipelines.get(userId);
+          return {
+            userId: userId,
+            hasActivePipeline: !!pipeline,
+            stats: pipeline ? pipeline.getStats() : null,
+          };
+        }),
+      };
+      socket.emit("room-stats", roomStats);
+    } catch (error) {
+      console.error(`\n❌ [GET-ROOM-STATS] Error:`, error.message);
     }
   });
 
@@ -169,22 +212,27 @@ io.on("connection", (socket) => {
     io.to(to).emit("ice-candidate", { candidate, from: socket.id });
   });
 
+  // Handle disconnect
   socket.on("disconnect", async () => {
     console.log(`\n❌ [DISCONNECT] User disconnected: ${socket.id}`);
 
+    // Stop and remove THIS user's pipeline
     const pipeline = pipelines.get(socket.id);
     if (pipeline) {
       await pipeline.stop();
       pipelines.delete(socket.id);
+      console.log(`   Stopped pipeline for user ${socket.id}`);
     }
 
+    // Remove user from all rooms
     const rooms = roomManager.getUserRooms(socket.id);
     rooms.forEach((roomId) => {
       roomManager.removeUser(roomId, socket.id);
       socket.to(roomId).emit("user-left", socket.id);
+      console.log(`   Removed user ${socket.id} from room ${roomId}`);
     });
 
-    console.log(`   Active pipelines: ${pipelines.size}\n`);
+    console.log(`   Remaining active pipelines: ${pipelines.size}\n`);
   });
 });
 
@@ -201,6 +249,11 @@ function logFraudDetection(roomId, speakerId, pipelineOutput) {
     console.log(`   Room: ${roomId}`);
     console.log(`   Speaker: ${speakerId}`);
     console.log(`   Fraud Score: ${fraudAnalysis.fraudScore}%`);
+    console.log(`   Confidence: ${(fraudAnalysis.confidence.final * 100).toFixed(1)}%`);
+    console.log(`   KB Enhanced: ${fraudAnalysis.kbEnhanced ? 'YES' : 'NO'}`);
+    if (fraudAnalysis.kbEnhanced) {
+      console.log(`   KB Matches: ${fraudAnalysis.kbMatches}`);
+    }
     console.log(`   Message: "${translation.text}"`);
     console.log(`   Summary: ${fraudAnalysis.summary}`);
     console.log(`   Red Flags: ${fraudAnalysis.redFlags.join(', ')}`);
@@ -213,6 +266,7 @@ function logFraudDetection(roomId, speakerId, pipelineOutput) {
   } else if (fraudAnalysis.riskLevel === "MEDIUM") {
     console.log(`\n⚠️  [MEDIUM FRAUD RISK] Room: ${roomId}, Speaker: ${speakerId}`);
     console.log(`   Score: ${fraudAnalysis.fraudScore}%`);
+    console.log(`   Confidence: ${(fraudAnalysis.confidence.final * 100).toFixed(1)}%`);
     console.log(`   Red Flags: ${fraudAnalysis.redFlags.join(', ')}\n`);
   }
 }
@@ -220,11 +274,13 @@ function logFraudDetection(roomId, speakerId, pipelineOutput) {
 const PORT = config.PORT || 3001;
 server.listen(PORT, () => {
   console.log(`\n${'='.repeat(80)}`);
-  console.log(`🚀 Server Started - Simplified Fraud Detection`);
+  console.log(`🚀 Server Started - Fraud Detection System`);
   console.log(`${'='.repeat(80)}`);
   console.log(`   Port: ${PORT}`);
-  console.log(`   Mode: Bidirectional (analyzes all participants)`);
+  console.log(`   Architecture: One pipeline per user (proper separation)`);
+  console.log(`   Mode: Bidirectional (analyzes all participants independently)`);
   console.log(`   Fraud scores: Broadcast to entire room`);
+  console.log(`   KB Enhancement: Enabled`);
   console.log(`${'='.repeat(80)}\n`);
 });
 
@@ -232,7 +288,9 @@ server.listen(PORT, () => {
 const shutdown = async () => {
   console.log(`\n🛑 Shutting down...`);
   
+  // Stop all pipelines
   for (const [socketId, pipeline] of pipelines.entries()) {
+    console.log(`   Stopping pipeline for user ${socketId}...`);
     await pipeline.stop();
   }
   pipelines.clear();
@@ -242,7 +300,11 @@ const shutdown = async () => {
     process.exit(0);
   });
 
-  setTimeout(() => process.exit(1), 10000);
+  // Force exit after 10 seconds
+  setTimeout(() => {
+    console.error(`❌ Forced shutdown after timeout`);
+    process.exit(1);
+  }, 10000);
 };
 
 process.on("SIGTERM", shutdown);
