@@ -62,7 +62,7 @@ module.exports = {
   KB_MAX_BOOST: parseFloat(process.env.KB_MAX_BOOST || "0.25"), // Maximum boost from match count
   HIGH_CONFIDENCE_PATTERN_BOOST: parseFloat(process.env.HIGH_CONFIDENCE_PATTERN_BOOST || "0.05"),
   HIGH_CONFIDENCE_MAX_BOOST: parseFloat(process.env.HIGH_CONFIDENCE_MAX_BOOST || "0.15"),
-  HIGH_CONFIDENCE_THRESHOLD: parseFloat(process.env.HIGH_CONFIDENCE_THRESHOLD || "0.85"),
+  HIGH_CONFIDENCE_THRESHOLD: parseFloat(process.env.HIGH_CONFIDENCE_THRESHOLD || "0.80"),
 
   // ============================================================================
   // TRANSLATION CONFIGURATION

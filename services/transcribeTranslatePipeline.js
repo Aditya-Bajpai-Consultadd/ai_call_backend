@@ -434,7 +434,7 @@ class TranscribeTranslatePipeline {
       // Generate embedding for translated text (if KB enabled)
       let embedding = null;
       if (this.config.kbEnabled) {
-        embedding = await this.generateEmbedding(translatedText);
+        // embedding = await this.generateEmbedding(translatedText);
       }
 
       // Get conversation context for better KB retrieval
@@ -459,7 +459,6 @@ class TranscribeTranslatePipeline {
           this.userId, // Always THIS user's ID
           {
             kbContext: kbResults,
-            embedding: embedding,
           }
         );
 
@@ -468,14 +467,13 @@ class TranscribeTranslatePipeline {
             translationResult,
             analysisResult,
             kbResults,
-            embedding
           );
         } else {
-          this.emitPipelineOutput(translationResult, null, kbResults, embedding);
+          this.emitPipelineOutput(translationResult, null, kbResults);
         }
       } else {
         console.error(`❌ Bedrock service not active`);
-        this.emitPipelineOutput(translationResult, null, kbResults, embedding);
+        this.emitPipelineOutput(translationResult, null, kbResults);
       }
     } catch (error) {
       console.error(`❌ [TRANSLATION] Error:`, error.message);
@@ -486,12 +484,12 @@ class TranscribeTranslatePipeline {
   /**
    * Handle Bedrock analysis output with KB enrichment
    */
-  handleBedrockAnalysisOutput(translationResult, analysisResult, kbResults, embedding) {
+  handleBedrockAnalysisOutput(translationResult, analysisResult, kbResults) {
     try {
       this.stats.analysesCompleted++;
       this.stats.lastActivityTime = new Date().toISOString();
 
-      this.emitPipelineOutput(translationResult, analysisResult, kbResults, embedding);
+      this.emitPipelineOutput(translationResult, analysisResult, kbResults);
     } catch (error) {
       console.error(`❌ [ANALYSIS] Error:`, error.message);
       this.stats.errors++;
@@ -501,7 +499,7 @@ class TranscribeTranslatePipeline {
   /**
    * Emit complete pipeline output with KB enrichment
    */
-  emitPipelineOutput(translationResult, analysisResult, kbResults, embedding) {
+  emitPipelineOutput(translationResult, analysisResult, kbResults ) {
     if (this.pipelineCallback) {
       const pipelineOutput = {
         userId: this.userId, // Always THIS user's ID
@@ -514,11 +512,6 @@ class TranscribeTranslatePipeline {
           text: translationResult.translatedText,
           language: translationResult.targetLanguage,
         },
-        embedding: embedding ? {
-          vector: embedding,
-          dimensions: embedding.length,
-          model: this.config.embeddingModel,
-        } : null,
         knowledgeBase: {
           enabled: this.config.kbEnabled,
           totalMatches: kbResults.totalRetrieved,

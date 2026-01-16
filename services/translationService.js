@@ -30,8 +30,6 @@ class TranslationService {
 
       console.log(`\n🌐 [Translation Service] Starting for user: ${this.userId}`);
       console.log(`   Room: ${this.roomId}`);
-      console.log(`   Translation: ${this.sourceLanguage} → ${this.targetLanguage}`);
-      console.log(`   AWS Region: ${config.AWS_REGION}`);
 
       // Initialize AWS Translate client
       this.client = new TranslateClient({
@@ -82,9 +80,6 @@ class TranslationService {
       const startTime = Date.now();
       this.translationCount++;
 
-      console.log(`\n📤 [Translation #${this.translationCount}] User: ${this.userId}`);
-      console.log(`   Source (${sourceLanguage}): "${text.substring(0, 80)}${text.length > 80 ? '...' : ''}"`);
-
       // Execute translation
       const command = new TranslateTextCommand(params);
       const response = await this.client.send(command);
@@ -93,10 +88,6 @@ class TranslationService {
       const duration = Date.now() - startTime;
 
       if (translatedText && translatedText.trim().length > 0) {
-        console.log(`📥 [Translation #${this.translationCount}] Completed in ${duration}ms`);
-        console.log(`   Target (${this.targetLanguage}): "${translatedText}"`);
-        console.log(`   Source Language: ${response.SourceLanguageCode || sourceLanguage}`);
-        console.log(`   Target Language: ${response.TargetLanguageCode}`);
 
         const result = {
           originalText: text.trim(),

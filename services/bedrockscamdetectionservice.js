@@ -284,13 +284,15 @@ KNOWN FRAUD PATTERNS:
 
 Analyze the conversation objectively - BOTH participants can exhibit fraudulent behavior.
 
+IMPORTANT: Respond with ONLY valid JSON. No markdown, no explanations.
+Ensure all arrays are properly formatted with commas between elements.
+
 Respond ONLY with valid JSON in this exact format:
 {
   "summary": "Brief summary of what the speaker is attempting",
   "fraudScore": <number between 0-100>,
   "riskLevel": "<LOW|MEDIUM|HIGH>",
   "redFlags": ["list", "of", "specific", "fraud", "indicators"],
-  "reasoning": "Why this message received this fraud score, including KB pattern matches if applicable",
   "matchedPatterns": ["list", "of", "matched", "fraud", "patterns"]
 }`;
 
@@ -312,7 +314,8 @@ Latest message from Speaker ${speakerId}: "${latestMessage}"`;
       prompt += kbData.kbContext;
       prompt += `
 
-IMPORTANT: The Knowledge Base patterns above are highly relevant to this conversation. Use them to enhance your analysis and adjust your fraud score accordingly.`;
+IMPORTANT: The Knowledge Base patterns above are highly relevant to this conversation. Use them to enhance your analysis and adjust your fraud score accordingly. `;
+
     }
 
     prompt += `
@@ -506,6 +509,38 @@ Provide your fraud analysis in the specified JSON format.`;
    */
   clearHistory() {
     this.conversationHistory = [];
+  }
+
+  /**
+   * Reset conversation and statistics (for user dismissing alarm)
+   */
+  resetConversation() {
+    const previousStats = { ...this.stats };
+    
+    this.conversationHistory = [];
+    this.stats = {
+      totalAnalyses: 0,
+      highRiskDetections: 0,
+      mediumRiskDetections: 0,
+      lowRiskDetections: 0,
+      averageRiskScore: 0,
+      kbEnhancedDetections: 0,
+      kbAverageMatches: 0,
+      lastAnalysis: null,
+      accuracyMetrics: {
+        kbBoostAverage: 0,
+        highConfidenceDetections: 0,
+      },
+    };
+    
+    console.log(`\n🔄 [Bedrock] Conversation reset for user ${this.userId}`);
+    console.log(`   Previous stats - Analyses: ${previousStats.totalAnalyses}, High Risk: ${previousStats.highRiskDetections}`);
+    
+    return {
+      success: true,
+      message: "Conversation history and statistics reset",
+      previousStats: previousStats,
+    };
   }
 
   /**

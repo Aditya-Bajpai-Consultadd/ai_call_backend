@@ -162,6 +162,80 @@ io.on("connection", (socket) => {
     }
   });
 
+  // NEW: Reset conversation for a specific user when they dismiss alarm
+  socket.on("reset-conversation", async ({ roomId, targetUserId }) => {
+    try {
+      console.log(`\n🔄 [RESET-CONVERSATION] Request from ${socket.id} in room ${roomId}`);
+      
+      // Validate that the requester is in the room
+      if (!roomManager.isUserInRoom(roomId, socket.id)) {
+        console.error(`❌ [RESET] User ${socket.id} not in room ${roomId}`);
+        socket.emit("reset-conversation-error", { 
+          message: "You are not in this room" 
+        });
+        return;
+      }
+
+      // Determine which user to reset
+      const userToReset = targetUserId || socket.id;
+      
+      // Validate target user is in the room
+      if (!roomManager.isUserInRoom(roomId, userToReset)) {
+        console.error(`❌ [RESET] Target user ${userToReset} not in room ${roomId}`);
+        socket.emit("reset-conversation-error", { 
+          message: "Target user not in room" 
+        });
+        return;
+      }
+
+      // Get the target user's pipeline
+      const pipeline = pipelines.get(userToReset);
+      if (!pipeline) {
+        console.error(`❌ [RESET] No pipeline found for user ${userToReset}`);
+        socket.emit("reset-conversation-error", { 
+          message: "No active pipeline for target user" 
+        });
+        return;
+      }
+
+      // Reset the conversation in Bedrock service
+      if (pipeline.bedrockService && pipeline.bedrockService.isActive) {
+        const resetResult = pipeline.bedrockService.resetConversation();
+        
+        console.log(`✅ [RESET] Conversation reset for user ${userToReset}`);
+        console.log(`   Requested by: ${socket.id}`);
+        console.log(`   Previous analyses: ${resetResult.previousStats.totalAnalyses}`);
+        console.log(`   Previous high risk detections: ${resetResult.previousStats.highRiskDetections}`);
+        
+        // Notify the user who initiated the reset
+        socket.emit("reset-conversation-success", {
+          userId: userToReset,
+          message: "Conversation history reset successfully",
+          resetResult: resetResult,
+        });
+
+        // Notify the room about the reset (optional, can be removed if you want it silent)
+        io.to(roomId).emit("conversation-reset-notification", {
+          userId: userToReset,
+          resetBy: socket.id,
+          timestamp: new Date().toISOString(),
+        });
+
+      } else {
+        console.error(`❌ [RESET] Bedrock service not active for user ${userToReset}`);
+        socket.emit("reset-conversation-error", { 
+          message: "Analysis service not active" 
+        });
+      }
+
+    } catch (error) {
+      console.error(`\n❌ [RESET-CONVERSATION] Error:`, error.message);
+      socket.emit("reset-conversation-error", { 
+        message: `Failed to reset conversation: ${error.message}` 
+      });
+    }
+  });
+
   // Get stats for this user's pipeline
   socket.on("get-stats", () => {
     try {
@@ -281,6 +355,7 @@ server.listen(PORT, () => {
   console.log(`   Mode: Bidirectional (analyzes all participants independently)`);
   console.log(`   Fraud scores: Broadcast to entire room`);
   console.log(`   KB Enhancement: Enabled`);
+  console.log(`   Conversation Reset: Enabled`);
   console.log(`${'='.repeat(80)}\n`);
 });
 
